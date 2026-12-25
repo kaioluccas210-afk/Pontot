@@ -1,8 +1,0 @@
-"use client";
-import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-export default function ResetPasswordPage() {
-  const [password,setPassword]=useState(""); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
-  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");try{const {error}=await createClient().auth.updateUser({password});if(error)throw error;setMessage("Senha atualizada. Você já pode entrar com a nova senha.");}catch(e){setError(e instanceof Error?e.message:"Não foi possível atualizar a senha.");}finally{setBusy(false);}}
-  return <main className="flex min-h-screen items-center justify-center bg-soft p-5"><form onSubmit={submit} className="w-full max-w-md rounded-2xl bg-white p-7 shadow-soft"><p className="text-sm font-semibold text-brand">PONTO AMIGO</p><h1 className="mt-3 text-2xl font-bold">Criar nova senha</h1><p className="mt-2 text-sm text-muted">Escolha uma senha com pelo menos 6 caracteres.</p><input required minLength={6} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Nova senha" className="mt-6 w-full rounded-xl border border-slate-200 px-4 py-3"/>{error&&<p className="mt-3 text-sm text-red-700">{error}</p>}{message&&<p className="mt-3 text-sm text-emerald-700">{message}</p>}<button disabled={busy} className="mt-4 w-full rounded-xl bg-brand py-3 font-semibold text-white disabled:opacity-50">{busy?"Salvando...":"Atualizar senha"}</button><a href="/login" className="mt-4 block text-center text-sm font-medium text-brand">Voltar ao login</a></form></main>;
-}
