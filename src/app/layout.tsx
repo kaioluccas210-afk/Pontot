@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
+
 export const metadata: Metadata = {
-  title: "Ponto Amigo | Controle de jornada",
-  description: "Controle pessoal de ponto, horas extras e feriados trabalhados."
+  title: "Ponto dos Amigos",
+  description: "Controle individual de jornada e horas extras."
 };
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="pt-BR"><body>{children}</body></html>;
 }
