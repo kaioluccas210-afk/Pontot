@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Clock3, CalendarDays, Settings, Download, Save, PlusCircle, Trash2 } from "lucide-react";
+import { LogOut, Clock3, CalendarDays, Settings, Download, Save, PlusCircle, Trash2, FileText } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { WorkLog, UserSettings } from "@/lib/types";
 import { calculate, formatMinutes } from "@/lib/time";
@@ -127,6 +127,46 @@ export default function Dashboard() {
     const url = URL.createObjectURL(blob); const a = document.createElement("a");
     a.href = url; a.download = `ponto-${month}.csv`; a.click(); URL.revokeObjectURL(url);
   }
+  function exportPDF() {
+    const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[char]!);
+    const sortedLogs = [...logs].sort((a, b) => a.work_date.localeCompare(b.work_date));
+    const monthName = new Date(`${month}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+    const rows = sortedLogs.map(log => {
+      const result = calculate(log);
+      const date = new Date(`${log.work_date}T12:00:00`).toLocaleDateString("pt-BR");
+      return `<tr>
+        <td>${date}</td><td>${escapeHtml(log.arrival_at || "—")}</td>
+        <td>${escapeHtml(log.break_start_at || "—")}</td><td>${escapeHtml(log.break_end_at || "—")}</td>
+        <td>${escapeHtml(log.departure_at || "—")}</td><td class="number">${formatMinutes(result.worked)}</td>
+        <td class="number">${formatMinutes(result.overtime)}</td>
+        <td>${log.is_holiday_worked ? `Sim${log.holiday_name ? ` — ${escapeHtml(log.holiday_name)}` : ""}` : "Não"}</td>
+        <td>${escapeHtml(log.notes || "—")}</td>
+      </tr>`;
+    }).join("");
+    const popup = window.open("", "_blank", "width=1100,height=800");
+    if (!popup) { setNotice("Permita pop-ups para gerar o PDF."); return; }
+    popup.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de ponto - ${escapeHtml(month)}</title>
+      <style>
+        *{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#172033;margin:0;padding:32px;font-size:11px}
+        .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #3730a3;padding-bottom:18px;margin-bottom:22px}
+        .brand{font-size:10px;letter-spacing:2px;font-weight:800;color:#4f46e5}.title{font-size:24px;margin:7px 0 4px}.muted{color:#64748b}
+        .period{text-align:right;font-size:12px;font-weight:700;text-transform:capitalize}.person{margin:0 0 18px;padding:13px 15px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px}
+        .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 22px}.stat{border:1px solid #e2e8f0;border-radius:8px;padding:12px}.stat small{display:block;color:#64748b;margin-bottom:6px}.stat strong{font-size:17px}
+        h2{font-size:14px;margin:20px 0 9px}table{width:100%;border-collapse:collapse;table-layout:auto}thead{display:table-header-group}th{background:#eef2ff;color:#312e81;text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.3px}
+        th,td{padding:8px 6px;border:1px solid #e2e8f0;vertical-align:top}tbody tr:nth-child(even){background:#f8fafc}.number{white-space:nowrap;font-weight:700}td:last-child{min-width:100px;white-space:pre-wrap;overflow-wrap:anywhere}
+        .empty{padding:25px;text-align:center;color:#64748b;border:1px dashed #cbd5e1}.signatures{display:grid;grid-template-columns:1fr 1fr;gap:70px;margin:55px 20px 0;text-align:center}.line{border-top:1px solid #475569;padding-top:8px}.foot{margin-top:24px;color:#64748b;font-size:9px;text-align:center}
+        @page{size:A4 landscape;margin:12mm}@media print{body{padding:0}.signatures{break-inside:avoid}}
+      </style></head><body>
+      <header class="top"><div><div class="brand">PONTO DOS AMIGOS</div><h1 class="title">Relatório mensal de ponto</h1><div class="muted">Espelho de registro de jornada</div></div><div class="period">${escapeHtml(monthName)}</div></header>
+      <section class="person"><strong>Funcionário:</strong> ${escapeHtml(name || "Não informado")}<br><strong>E-mail:</strong> ${escapeHtml(userEmail || "Não informado")}</section>
+      <section class="stats"><div class="stat"><small>Horas trabalhadas</small><strong>${formatMinutes(monthStats.worked)}</strong></div><div class="stat"><small>Horas extras</small><strong>${formatMinutes(monthStats.overtime)}</strong></div><div class="stat"><small>Dias com jornada completa</small><strong>${monthStats.days}</strong></div><div class="stat"><small>Feriados trabalhados</small><strong>${monthStats.holidays}</strong></div></section>
+      <h2>Detalhamento diário</h2>
+      ${sortedLogs.length ? `<table><thead><tr><th>Data</th><th>Entrada</th><th>Saída intervalo</th><th>Retorno</th><th>Saída</th><th>Trabalhadas</th><th>Extras</th><th>Feriado</th><th>Observações / justificativas</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">Nenhum registro encontrado para este mês.</div>'}
+      <div class="signatures"><div class="line">Assinatura do funcionário</div><div class="line">Assinatura do responsável</div></div>
+      <div class="foot">Relatório gerado em ${new Date().toLocaleString("pt-BR")} · Documento informativo, sujeito à conferência dos registros.</div>
+      <script>window.onload=()=>{window.focus();window.print();};</script></body></html>`);
+    popup.document.close();
+  }
 
   return <main className="min-h-screen">
     <header className="border-b border-slate-200 bg-white">
@@ -157,7 +197,7 @@ export default function Dashboard() {
           <div className="mt-5 flex flex-wrap gap-2"><button className="btn btn-primary flex items-center gap-2" disabled={saving} onClick={saveLog}><Save size={16}/>{saving?"Salvando...":"Salvar registro"}</button>{currentLog && <button className="btn btn-danger flex items-center gap-2" onClick={deleteLog}><Trash2 size={16}/> Excluir dia</button>}</div>
         </div>
         <div className="card p-5 sm:p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">Histórico mensal</h2><p className="text-sm text-slate-500">Seus registros por mês.</p></div><button className="btn btn-secondary flex items-center gap-2 text-sm" onClick={exportCSV}><Download size={16}/> CSV</button></div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">Histórico mensal</h2><p className="text-sm text-slate-500">Seus registros por mês.</p></div><div className="flex gap-2"><button className="btn btn-secondary flex items-center gap-2 text-sm" onClick={exportCSV}><Download size={16}/> CSV</button><button className="btn btn-primary flex items-center gap-2 text-sm" onClick={exportPDF}><FileText size={16}/> PDF</button></div></div>
           <label className="mb-4 block text-sm font-semibold">Mês e ano<input className="field mt-1" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
           <div className="space-y-2">{logs.length===0?<p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">Nenhum registro neste mês.</p>:logs.map(log=>{const c=calculate(log);return <button key={log.id} onClick={()=>{setSelectedDate(log.work_date);setDraft({...log});}} className={`w-full rounded-xl border p-3 text-left hover:border-indigo-300 ${selectedDate===log.work_date?"border-indigo-300 bg-indigo-50/50":"border-slate-100"}`}><div className="flex items-center justify-between gap-2"><strong className="text-sm">{new Date(`${log.work_date}T12:00:00`).toLocaleDateString("pt-BR")}</strong><span className="text-xs font-bold">{formatMinutes(c.worked)}</span></div><div className="mt-2 flex flex-wrap gap-1">{log.is_holiday_worked&&<span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800">Feriado{log.holiday_name?`: ${log.holiday_name}`:" trabalhado"}</span>}{(c.overtime??0)>0&&<span className="rounded-full bg-indigo-100 px-2 py-1 text-[11px] font-bold text-indigo-800">Extra: {formatMinutes(c.overtime)}</span>}</div></button>})}</div>
         </div>
