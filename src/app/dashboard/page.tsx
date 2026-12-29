@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Clock3, CalendarDays, Settings, Download, Save, PlusCircle, Trash2, FileText } from "lucide-react";
+import { LogOut, Clock3, CalendarDays, Settings, Download, Save, PlusCircle, Trash2, FileText, ChevronLeft, ChevronRight, Search, CheckCircle2, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { WorkLog, UserSettings } from "@/lib/types";
 import { calculate, formatMinutes } from "@/lib/time";
@@ -36,6 +36,8 @@ export default function Dashboard() {
   const [showSettings, setShowSettings] = useState(false);
   const [targetHours, setTargetHours] = useState("8");
   const [timezone, setTimezone] = useState("America/Bahia");
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyFilter, setHistoryFilter] = useState("todos");
 
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -70,6 +72,18 @@ export default function Dashboard() {
     };
   }, [logs]);
 
+  const completedSteps = timeFields.filter(([key]) => !!draft[key]).length;
+  const progress = Math.round((completedSteps / timeFields.length) * 100);
+  const filteredLogs = useMemo(() => logs.filter(log => {
+    const matchesSearch = new Date(`${log.work_date}T12:00:00`).toLocaleDateString("pt-BR").includes(historySearch.trim());
+    const matchesFilter = historyFilter === "todos" || (historyFilter === "feriados" ? log.is_holiday_worked : (calculate(log).overtime ?? 0) > 0);
+    return matchesSearch && matchesFilter;
+  }), [logs, historySearch, historyFilter]);
+  function changeMonth(offset: number) {
+    const date = new Date(`${month}-01T12:00:00`);
+    date.setMonth(date.getMonth() + offset);
+    setMonth(`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`);
+  }
   function update<K extends keyof WorkLog>(key: K, value: WorkLog[K]) {
     setDraft(prev => ({ ...prev, [key]: value }));
   }
@@ -169,14 +183,18 @@ export default function Dashboard() {
   }
 
   return <main className="min-h-screen">
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <div><div className="text-xs font-black tracking-widest text-indigo-600">PONTO DOS AMIGOS</div><h1 className="text-xl font-black">Olá{name ? `, ${name.split(" ")[0]}` : ""} 👋</h1><p className="text-xs text-slate-500">{userEmail}</p></div>
+    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200"><Clock3 size={23}/></div><div><div className="text-[10px] font-black tracking-[.2em] text-indigo-600">PONTO DOS AMIGOS</div><h1 className="text-lg font-black leading-tight">Olá{name ? `, ${name.split(" ")[0]}` : ""} 👋</h1><p className="text-xs text-slate-500">{userEmail}</p></div></div>
         <div className="flex gap-2"><button className="btn btn-secondary flex items-center gap-2 text-sm" onClick={() => setShowSettings(!showSettings)}><Settings size={16}/> <span className="hidden sm:inline">Configurações</span></button><button className="btn btn-secondary" title="Sair" onClick={logout}><LogOut size={17}/></button></div>
       </div>
     </header>
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-      {notice && <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-800">{notice}</div>}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-600 p-5 text-white shadow-xl shadow-indigo-200/60 sm:p-7">
+        <div className="pointer-events-none absolute -right-8 -top-12 h-48 w-48 rounded-full border-[28px] border-white/10"/><div className="pointer-events-none absolute -bottom-20 right-28 h-44 w-44 rounded-full bg-white/5"/>
+        <div className="relative flex flex-wrap items-end justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-100"><Sparkles size={14}/> Seu painel de jornada</div><h2 className="text-2xl font-black sm:text-3xl">Organize seu dia de trabalho</h2><p className="mt-2 text-sm text-indigo-100">{new Date(`${today}T12:00:00`).toLocaleDateString("pt-BR", { weekday:"long", day:"numeric", month:"long" })}</p></div><div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur"><div className="text-xs text-indigo-100">Etapas do ponto</div><div className="mt-1 text-2xl font-black">{completedSteps}/4</div><div className="mt-2 h-1.5 w-32 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-white transition-all duration-500" style={{width:`${progress}%`}}/></div></div></div>
+      </section>
+      {notice && <div role="status" className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-800"><CheckCircle2 size={17}/>{notice}</div>}
       {showSettings && <section className="card p-5"><h2 className="mb-4 font-bold">Configurações pessoais</h2><form onSubmit={saveSettings} className="grid gap-4 sm:grid-cols-3">
         <label className="text-sm font-semibold">Jornada diária (horas)<input className="field mt-1" type="number" min="0.25" max="24" step="0.25" value={targetHours} onChange={e=>setTargetHours(e.target.value)}/></label>
         <label className="text-sm font-semibold">Fuso horário<select className="field mt-1" value={timezone} onChange={e=>setTimezone(e.target.value)}><option value="America/Bahia">America/Bahia</option><option value="America/Sao_Paulo">America/Sao_Paulo</option><option value="America/Manaus">America/Manaus</option><option value="America/Rio_Branco">America/Rio_Branco</option><option value="America/Fortaleza">America/Fortaleza</option><option value="UTC">UTC</option></select></label>
@@ -186,9 +204,10 @@ export default function Dashboard() {
         {[["Horas no mês",formatMinutes(monthStats.worked),Clock3],["Horas extras",formatMinutes(monthStats.overtime),PlusCircle],["Feriados trabalhados",String(monthStats.holidays),CalendarDays],["Média por dia",monthStats.days ? formatMinutes(Math.round(monthStats.worked/monthStats.days)) : "—",Clock3]].map(([label,value,Icon]: any)=><div className="card p-5" key={label}><div className="flex items-center justify-between text-sm text-slate-500"><span>{label}</span><Icon size={18}/></div><div className="mt-2 text-2xl font-black">{value}</div></div>)}
       </section>
       <section className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
-        <div className="card p-5 sm:p-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">Meu ponto</h2><p className="text-sm text-slate-500">Registre os horários do dia selecionado.</p></div><input className="field max-w-[165px]" type="date" value={selectedDate} onChange={e=>{setSelectedDate(e.target.value);const l=logs.find(x=>x.work_date===e.target.value);setDraft(l?{...l}:emptyLog(e.target.value,settings?.daily_target_minutes??480));}}/></div>
-          <button className="btn btn-primary mb-5 flex w-full items-center justify-center gap-2" onClick={punchNow}><Clock3 size={18}/> Bater ponto agora</button>
+        <div className="card p-5 transition-shadow duration-300 hover:shadow-xl sm:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 text-xs font-bold uppercase tracking-wider text-indigo-600">Registro diário</div><h2 className="text-lg font-black">Meu ponto</h2><p className="text-sm text-slate-500">Registre os horários do dia selecionado.</p></div><input className="field max-w-[165px]" type="date" value={selectedDate} onChange={e=>{setSelectedDate(e.target.value);const l=logs.find(x=>x.work_date===e.target.value);setDraft(l?{...l}:emptyLog(e.target.value,settings?.daily_target_minutes??480));}}/></div>
+          <button className="btn btn-primary mb-4 flex w-full items-center justify-center gap-2 py-3.5 shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5" onClick={punchNow}><Clock3 size={19}/> Bater ponto agora</button>
+          <div className="mb-4 rounded-xl bg-slate-50 p-3"><div className="mb-2 flex justify-between text-xs font-semibold text-slate-600"><span>Progresso do expediente</span><span>{progress}%</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-indigo-600 transition-all duration-500" style={{width:`${progress}%`}}/></div><div className="mt-2 grid grid-cols-4 gap-1">{timeFields.map(([key,label])=><div className="text-center" key={key}><div className={`mx-auto mb-1 h-2 w-2 rounded-full ${draft[key] ? "bg-emerald-500" : "bg-slate-300"}`}/><span className="text-[9px] text-slate-500 sm:text-[10px]">{label}</span></div>)}</div></div>
           <div className="grid gap-3 sm:grid-cols-2">{timeFields.map(([key,label])=><label className="text-sm font-semibold" key={key}>{label}<input className="field mt-1" type="time" value={(draft[key] as string | null) ?? ""} onChange={e=>update(key,e.target.value as never)}/></label>)}</div>
           <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4"><div><p className="text-xs text-slate-500">Horas trabalhadas</p><p className="text-lg font-black">{formatMinutes(calc.worked)}</p></div><div><p className="text-xs text-slate-500">Horas extras</p><p className="text-lg font-black text-indigo-700">{formatMinutes(calc.overtime)}</p></div></div>
           <label className="mt-4 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={!!draft.is_holiday_worked} onChange={e=>update("is_holiday_worked",e.target.checked)}/> Feriado trabalhado</label>
@@ -196,10 +215,11 @@ export default function Dashboard() {
           <label className="mt-3 block text-sm font-semibold">Observações / justificativa<textarea className="field mt-1 min-h-20" value={draft.notes ?? ""} onChange={e=>update("notes",e.target.value)}/></label>
           <div className="mt-5 flex flex-wrap gap-2"><button className="btn btn-primary flex items-center gap-2" disabled={saving} onClick={saveLog}><Save size={16}/>{saving?"Salvando...":"Salvar registro"}</button>{currentLog && <button className="btn btn-danger flex items-center gap-2" onClick={deleteLog}><Trash2 size={16}/> Excluir dia</button>}</div>
         </div>
-        <div className="card p-5 sm:p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-black">Histórico mensal</h2><p className="text-sm text-slate-500">Seus registros por mês.</p></div><div className="flex gap-2"><button className="btn btn-secondary flex items-center gap-2 text-sm" onClick={exportCSV}><Download size={16}/> CSV</button><button className="btn btn-primary flex items-center gap-2 text-sm" onClick={exportPDF}><FileText size={16}/> PDF</button></div></div>
-          <label className="mb-4 block text-sm font-semibold">Mês e ano<input className="field mt-1" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
-          <div className="space-y-2">{logs.length===0?<p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">Nenhum registro neste mês.</p>:logs.map(log=>{const c=calculate(log);return <button key={log.id} onClick={()=>{setSelectedDate(log.work_date);setDraft({...log});}} className={`w-full rounded-xl border p-3 text-left hover:border-indigo-300 ${selectedDate===log.work_date?"border-indigo-300 bg-indigo-50/50":"border-slate-100"}`}><div className="flex items-center justify-between gap-2"><strong className="text-sm">{new Date(`${log.work_date}T12:00:00`).toLocaleDateString("pt-BR")}</strong><span className="text-xs font-bold">{formatMinutes(c.worked)}</span></div><div className="mt-2 flex flex-wrap gap-1">{log.is_holiday_worked&&<span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800">Feriado{log.holiday_name?`: ${log.holiday_name}`:" trabalhado"}</span>}{(c.overtime??0)>0&&<span className="rounded-full bg-indigo-100 px-2 py-1 text-[11px] font-bold text-indigo-800">Extra: {formatMinutes(c.overtime)}</span>}</div></button>})}</div>
+        <div className="card p-5 transition-shadow duration-300 hover:shadow-xl sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 text-xs font-bold uppercase tracking-wider text-indigo-600">Acompanhe sua jornada</div><h2 className="text-lg font-black">Histórico mensal</h2><p className="text-sm text-slate-500">Seus registros organizados por mês.</p></div><div className="flex gap-2"><button className="btn btn-secondary flex items-center gap-2 text-sm" onClick={exportCSV}><Download size={16}/> CSV</button><button className="btn btn-primary flex items-center gap-2 text-sm shadow-md shadow-indigo-200" onClick={exportPDF}><FileText size={16}/> PDF</button></div></div>
+          <div className="mb-4 flex items-center gap-2"><button className="btn btn-secondary !px-3" aria-label="Mês anterior" onClick={()=>changeMonth(-1)}><ChevronLeft size={18}/></button><input className="field" aria-label="Mês e ano" type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn btn-secondary !px-3" aria-label="Próximo mês" onClick={()=>changeMonth(1)}><ChevronRight size={18}/></button></div>
+          <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto]"><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16}/><input className="field pl-9" placeholder="Pesquisar data (dd/mm/aaaa)" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}/></div><select className="field sm:w-40" value={historyFilter} onChange={e=>setHistoryFilter(e.target.value)}><option value="todos">Todos os registros</option><option value="feriados">Feriados</option><option value="extras">Com horas extras</option></select></div>
+          <div className="space-y-2">{logs.length===0?<p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">Nenhum registro neste mês.</p>:filteredLogs.length===0?<p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">Nenhum registro corresponde à pesquisa ou ao filtro.</p>:filteredLogs.map(log=>{const c=calculate(log);return <button key={log.id} onClick={()=>{setSelectedDate(log.work_date);setDraft({...log});}} className={`w-full rounded-xl border p-3 text-left hover:border-indigo-300 ${selectedDate===log.work_date?"border-indigo-300 bg-indigo-50/50":"border-slate-100"}`}><div className="flex items-center justify-between gap-2"><strong className="text-sm">{new Date(`${log.work_date}T12:00:00`).toLocaleDateString("pt-BR")}</strong><span className="text-xs font-bold">{formatMinutes(c.worked)}</span></div><div className="mt-2 flex flex-wrap gap-1">{log.is_holiday_worked&&<span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800">Feriado{log.holiday_name?`: ${log.holiday_name}`:" trabalhado"}</span>}{(c.overtime??0)>0&&<span className="rounded-full bg-indigo-100 px-2 py-1 text-[11px] font-bold text-indigo-800">Extra: {formatMinutes(c.overtime)}</span>}</div></button>})}</div>
         </div>
       </section>
       <p className="pb-5 text-center text-xs text-slate-400">Seus dados são privados e protegidos por RLS no Supabase. O controle é informativo e não substitui um sistema oficial de folha de pagamento.</p>
