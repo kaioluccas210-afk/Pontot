@@ -33,3 +33,10 @@ Abra http://localhost:3000.
 
 ## Segurança
 A chave `anon` é própria para uso no navegador quando RLS está habilitado. **Nunca** coloque `service_role` no frontend ou em variáveis `NEXT_PUBLIC_*`. A política RLS é a barreira real de isolamento; a interface não substitui autorização no banco.
+
+## Instalar como aplicativo no celular (PWA)
+O projeto agora pode ser instalado pela opção **Adicionar à tela inicial** do navegador, com ícone próprio e abertura em tela cheia. Publique em HTTPS (por exemplo, Vercel) e abra o endereço no celular:
+- **Android (Chrome):** menu ⋮ → Instalar app (ou Adicionar à tela inicial).
+- **iPhone (Safari):** Compartilhar → Adicionar à Tela de Início.
+
+O PWA continua usando o mesmo projeto Next.js e o mesmo Supabase; não é necessário criar outro banco. O service worker guarda os recursos básicos do aplicativo, mas as operações com login e Supabase ainda dependem de conexão com a internet.
